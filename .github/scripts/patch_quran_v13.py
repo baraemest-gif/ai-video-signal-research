@@ -1469,3 +1469,134 @@ for old, new in [
     s = s.replace(old, new, 1)
 p.write_text(s)
 print("MUHAMMAD_AL_FAQIH_NATIVE_OFFLINE_ADDED; previous voices and offline text preserved")
+
+
+# Bilal Ben Mahmoud (بلال بن محمود) — full Quran in Qalun from Nafi'.
+# Evidence: https://way2quran.com/en/reciters/bilal-ben-mahmoud
+# Live HTTP HEAD verified for 001, 078 and 114 on 2026-12-17.
+# The displayed Uthmani text follows Hafs; Qalun differences must be explained
+# to users. No invented timing synchronization for this recitation.
+
+p = root / "java/com/quran/premium/AppConfig.kt"
+s = p.read_text()
+old = '''        "محمد الفقيه"
+    )
+
+    val primaryAudio = listOf('''
+new = '''        "محمد الفقيه",
+        "بلال بن محمود · قالون عن نافع"
+    )
+
+    val primaryAudio = listOf('''
+if s.count(old) != 1:
+    raise SystemExit("Bilal Ben Mahmoud reciter list target missing")
+p.write_text(s.replace(old, new, 1))
+
+# New native reader 22: always use real Bilal Qalun audio, or its local cache.
+p = root / "java/com/quran/premium/playback/QuranPlaybackService.kt"
+s = p.read_text()
+old = '''        val uri = savedUri?.toString() ?: if (readerIndex == 21) {'''
+new = '''        val uri = savedUri?.toString() ?: if (readerIndex == 22) {
+            "https://media.way2quran.com/bilal-ben-mahmoud/qalun-an-nafi/" +
+                surah.toString().padStart(3, '0') + ".mp3"
+        } else if (readerIndex == 21) {'''
+if s.count(old) != 1:
+    raise SystemExit("Bilal direct playback target missing")
+p.write_text(s.replace(old, new, 1))
+
+# Native OfflineAudio supports offline MP3 assets and optional permanent
+# on-device Wi-Fi downloads of the full 114-surah Qalun catalog.
+p = root / "java/com/quran/premium/data/OfflineAudio.kt"
+s = p.read_text()
+old = '''        if (reader == 21 && filename(surah) in'''
+new = '''        if (reader == 22 && filename(surah) in
+            (context.assets.list("audio/r22")?.toSet() ?: emptySet())) {
+            return Uri.parse("asset:///audio/r22/" + filename(surah))
+        }
+        if (reader == 21 && filename(surah) in'''
+if s.count(old) != 1:
+    raise SystemExit("Bilal offline asset locator target missing")
+s = s.replace(old, new, 1)
+old = '''            21 -> "https://cdn.mp3quran.net/audio/muhammad-faqih/r1/" + file'''
+new = '''            21 -> "https://cdn.mp3quran.net/audio/muhammad-faqih/r1/" + file
+            22 -> "https://media.way2quran.com/bilal-ben-mahmoud/qalun-an-nafi/" + file'''
+if s.count(old) != 1:
+    raise SystemExit("Bilal offline Wi-Fi catalog target missing")
+p.write_text(s.replace(old, new, 1))
+
+# Disable unverified verse timestamps for Qalun; it differs from Hafs in
+# verse numbering, so the existing text cannot be presumed synchronized.
+p = root / "java/com/quran/premium/data/QuranRepository.kt"
+s = p.read_text()
+old = '''if (!com.quran.premium.data.OfflineAudio.isConnected(context) || reader == 12 || reader == 14 || reader == 17 || reader == 18 || reader == 19 || reader == 21) {'''
+new = '''if (!com.quran.premium.data.OfflineAudio.isConnected(context) || reader == 12 || reader == 14 || reader == 17 || reader == 18 || reader == 19 || reader == 21 || reader == 22) {'''
+if s.count(old) != 1:
+    raise SystemExit("Bilal mismatched Hafs timestamp guard target missing")
+p.write_text(s.replace(old, new, 1))
+
+# Do not hide riwaya mismatch: show a warning once when selected.
+p = root / "java/com/quran/premium/MainActivity.kt"
+s = p.read_text()
+old = '''                currentReader = which
+                prefs.edit().putInt("reader", which).apply()'''
+new = '''                if (which == 22) {
+                    AlertDialog.Builder(this)
+                        .setTitle("بلال بن محمود · قالون عن نافع")
+                        .setMessage("تلاوات بلال بن محمود برواية قالون عن نافع. النص المعروض في التطبيق برواية حفص، وقد تختلف بعض أوجه القراءة وترقيم الآيات. للتلاوة الدقيقة اتبع الصوت، ولا تعتمد على التزامن التقريبي للآيات.")
+                        .setPositiveButton("فهمت", null)
+                        .show()
+                }
+                currentReader = which
+                prefs.edit().putInt("reader", which).apply()'''
+if s.count(old) != 1:
+    raise SystemExit("Bilal Qalun notice insertion target missing")
+p.write_text(s.replace(old, new, 1))
+
+# 38 verified offline sound files: Fatiha and all 37 surahs of Juz Amma.
+# A complete collection is mandatory for this release. Existing readers and
+# original offline Quran JSON remain untouched.
+bilal_root = assets / "audio" / "r22"
+bilal_root.mkdir(parents=True, exist_ok=True)
+bilal_surahs = [1] + list(range(78, 115))
+def download_bilal(surah):
+    track = f"{surah:03d}.mp3"
+    url = "https://media.way2quran.com/bilal-ben-mahmoud/qalun-an-nafi/" + track
+    for attempt in range(3):
+        try:
+            req = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "audio/mpeg,*/*"})
+            with urlopen(req, timeout=40) as response:
+                blob = response.read(18000000)
+            if not (4096 < len(blob) < 18000000):
+                raise ValueError("Unexpected audio payload size")
+            if not (blob.startswith(b"ID3") or
+                    (blob[0] == 255 and (blob[1] & 224) == 224)):
+                raise ValueError("Invalid MP3 signature")
+            (bilal_root / track).write_bytes(blob)
+            return surah, len(blob)
+        except Exception as exc:
+            print("Bilal Qalun audio download error", surah, attempt, str(exc)[:180])
+    return surah, 0
+with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+    bilal_results = list(pool.map(download_bilal, bilal_surahs))
+bad_bilal = [surah for surah, size in bilal_results if size <= 0]
+if bad_bilal:
+    raise SystemExit("Missing Bilal offline tracks: " + repr(bad_bilal))
+print("BILAL_QALUN_OFFLINE_AUDIO", len(bilal_results), "surahs",
+      sum(n for _, n in bilal_results), "bytes")
+
+# Preserve the previous install despite changing GitHub debug signatures:
+# each build receives a standalone Android package identity.
+p = Path("quran-premium-android/app/build.gradle.kts")
+s = p.read_text()
+for old, new in [
+    ('applicationId = "com.quran.premium.alfaqih"', 'applicationId = "com.quran.premium.bilalmahmoud"'),
+    ('versionCode = 112', 'versionCode = 113'),
+    ('versionName = "1.4.6-alfaqih"', 'versionName = "1.4.7-bilalmahmoud"'),
+]:
+    if s.count(old) != 1:
+        raise SystemExit("Bilal install compatibility target missing: " + old)
+    s = s.replace(old, new, 1)
+p.write_text(s)
+print("BILAL_BEN_MAHMOUD_QALUN_OFFLINE_READY; previous readers intact")
+
+[executed on device: Nour95 (ab52235b-3b0f-44d3-81ca-c4d71e8246f1)]
