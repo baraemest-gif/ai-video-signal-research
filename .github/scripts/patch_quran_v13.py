@@ -1598,5 +1598,3 @@ for old, new in [
     s = s.replace(old, new, 1)
 p.write_text(s)
 print("BILAL_BEN_MAHMOUD_QALUN_OFFLINE_READY; previous readers intact")
-
-[executed on device: Nour95 (ab52235b-3b0f-44d3-81ca-c4d71e8246f1)]
