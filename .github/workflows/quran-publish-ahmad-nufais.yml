@@ -1,0 +1,48 @@
+name: Publish Quran Premium Ahmad Al Nufais APK
+
+on:
+  push:
+    branches:
+      - quran-premium-native
+    paths:
+      - .github/workflows/quran-publish-ahmad-nufais.yml
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download the already successful verified Android build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p download
+          gh run download 52911783838 --repo "$GITHUB_REPOSITORY" --name quran-premium-v1.3-apk --dir download
+          test -f download/app-debug.apk
+          test "$(stat -c%s download/app-debug.apk)" -gt 300000000
+          mv download/app-debug.apk Quran_Premium_Ahmad_Al_Nufais_Offline.apk
+          sha256sum Quran_Premium_Ahmad_Al_Nufais_Offline.apk
+
+      - name: Create permanent public direct-download release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="quran-premium-1.4.8-ahmadnufais"
+          FILE="Quran_Premium_Ahmad_Al_Nufais_Offline.apk"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$FILE" --repo "$GITHUB_REPOSITORY" \
+              --target quran-premium-native \
+              --title "Quran Premium 1.4.8 - Ahmad Al Nufais (Android)" \
+              --notes "Android APK 309.8 MB. Includes full offline Quran text and 38 bundled MP3 recitations for Ahmad Al Nufais plus the previous readers. Android package ID com.quran.premium.ahmadnufais; installs alongside older versions. The app has not been tested on the user's Samsung device."
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets,url --jq '{url:.url,assets:[.assets[].name]}'
