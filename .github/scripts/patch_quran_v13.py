@@ -1598,3 +1598,110 @@ for old, new in [
     s = s.replace(old, new, 1)
 p.write_text(s)
 print("BILAL_BEN_MAHMOUD_QALUN_OFFLINE_READY; previous readers intact")
+
+
+# Ahmad Al Nufais native and offline reader (أحمد النفيس).
+# Source: https://www.mp3quran.net/ar/nufais
+# Exact verified MP3 directory: https://cdn.mp3quran.net/audio/ahmad-nufais/r1/
+# His Quran recitation is Hafs an Asim, matching the bundled Uthmani text.
+p = root / "java/com/quran/premium/AppConfig.kt"
+s = p.read_text()
+old = '''        "بلال بن محمود · قالون عن نافع"
+    )
+
+    val primaryAudio = listOf('''
+new = '''        "بلال بن محمود · قالون عن نافع",
+        "أحمد النفيس"
+    )
+
+    val primaryAudio = listOf('''
+if s.count(old) != 1:
+    raise SystemExit("Ahmad Al Nufais list insertion target missing")
+p.write_text(s.replace(old, new, 1))
+
+# New native reader 23 streams his own MP3 Quran surah and prioritizes offline.
+p = root / "java/com/quran/premium/playback/QuranPlaybackService.kt"
+s = p.read_text()
+old = '''        val uri = savedUri?.toString() ?: if (readerIndex == 22) {'''
+new = '''        val uri = savedUri?.toString() ?: if (readerIndex == 23) {
+            "https://cdn.mp3quran.net/audio/ahmad-nufais/r1/" +
+                surah.toString().padStart(3, '0') + ".mp3"
+        } else if (readerIndex == 22) {'''
+if s.count(old) != 1:
+    raise SystemExit("Ahmad Al Nufais playback target missing")
+p.write_text(s.replace(old, new, 1))
+
+# The same Wi-Fi DownloadManager can save all 114 Ahmad Al Nufais surahs.
+p = root / "java/com/quran/premium/data/OfflineAudio.kt"
+s = p.read_text()
+old = '''        if (reader == 22 && filename(surah) in'''
+new = '''        if (reader == 23 && filename(surah) in
+            (context.assets.list("audio/r23")?.toSet() ?: emptySet())) {
+            return Uri.parse("asset:///audio/r23/" + filename(surah))
+        }
+        if (reader == 22 && filename(surah) in'''
+if s.count(old) != 1:
+    raise SystemExit("Ahmad Al Nufais local asset target missing")
+s = s.replace(old, new, 1)
+old = '''            22 -> "https://media.way2quran.com/bilal-ben-mahmoud/qalun-an-nafi/" + file'''
+new = '''            22 -> "https://media.way2quran.com/bilal-ben-mahmoud/qalun-an-nafi/" + file
+            23 -> "https://cdn.mp3quran.net/audio/ahmad-nufais/r1/" + file'''
+if s.count(old) != 1:
+    raise SystemExit("Ahmad Al Nufais offline download URL target missing")
+p.write_text(s.replace(old, new, 1))
+
+# Existing timestamp server has no Ahmad Al Nufais reader index; suppress
+# inaccurate API timing, retaining the native approximate progress indicator.
+p = root / "java/com/quran/premium/data/QuranRepository.kt"
+s = p.read_text()
+old = '''if (!com.quran.premium.data.OfflineAudio.isConnected(context) || reader == 12 || reader == 14 || reader == 17 || reader == 18 || reader == 19 || reader == 21 || reader == 22) {'''
+new = '''if (!com.quran.premium.data.OfflineAudio.isConnected(context) || reader == 12 || reader == 14 || reader == 17 || reader == 18 || reader == 19 || reader == 21 || reader == 22 || reader == 23) {'''
+if s.count(old) != 1:
+    raise SystemExit("Ahmad Al Nufais timestamp target missing")
+p.write_text(s.replace(old, new, 1))
+
+# Audio files of Fatiha and all 37 surahs of Juz Amma available immediately
+# without internet. Do not silently include missing/invalid sound files.
+nufais_root = assets / "audio" / "r23"
+nufais_root.mkdir(parents=True, exist_ok=True)
+nufais_surahs = [1] + list(range(78, 115))
+def download_nufais(surah):
+    track = f"{surah:03d}.mp3"
+    base = "https://cdn.mp3quran.net/audio/ahmad-nufais/r1/"
+    for attempt in range(3):
+        try:
+            req = Request(base + track, headers={"User-Agent": "Mozilla/5.0", "Accept": "audio/mpeg,*/*"})
+            with urlopen(req, timeout=45) as response:
+                blob = response.read(24000000)
+            if not (4096 < len(blob) < 24000000):
+                raise ValueError("Invalid MP3 file size")
+            if not (blob.startswith(b"ID3") or
+                    (blob[0] == 255 and (blob[1] & 224) == 224)):
+                raise ValueError("Invalid MP3 format")
+            (nufais_root / track).write_bytes(blob)
+            return surah, len(blob)
+        except Exception as exc:
+            print("Ahmad Al Nufais audio download failure", surah, attempt, str(exc)[:160])
+    return surah, 0
+with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+    nufais_results = list(pool.map(download_nufais, nufais_surahs))
+missing_nufais = [surah for surah, size in nufais_results if size <= 0]
+if missing_nufais:
+    raise SystemExit("Incomplete Ahmad Al Nufais offline MP3s: " + repr(missing_nufais))
+print("AHMAD_AL_NUFAIS_OFFLINE_AUDIO", len(nufais_results), "surahs",
+      sum(n for _, n in nufais_results), "bytes")
+
+# GitHub runners create new debug signing keys each time: different app ID
+# permits safe parallel installation without deleting users' older recitations.
+p = Path("quran-premium-android/app/build.gradle.kts")
+s = p.read_text()
+for old, new in [
+    ('applicationId = "com.quran.premium.bilalmahmoud"', 'applicationId = "com.quran.premium.ahmadnufais"'),
+    ('versionCode = 113', 'versionCode = 114'),
+    ('versionName = "1.4.7-bilalmahmoud"', 'versionName = "1.4.8-ahmadnufais"'),
+]:
+    if s.count(old) != 1:
+        raise SystemExit("Ahmad Al Nufais install version target missing: " + old)
+    s = s.replace(old, new, 1)
+p.write_text(s)
+print("AHMAD_AL_NUFAIS_ADDED_NATIVE_OFFLINE; all previous Quran reader audio retained")
