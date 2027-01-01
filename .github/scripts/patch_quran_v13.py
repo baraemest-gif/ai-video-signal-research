@@ -1705,3 +1705,108 @@ for old, new in [
     s = s.replace(old, new, 1)
 p.write_text(s)
 print("AHMAD_AL_NUFAIS_ADDED_NATIVE_OFFLINE; all previous Quran reader audio retained")
+
+
+# Ali Al Hudhaifi Hafs native offline reader, 114 Quran surahs.
+# Official MP3Quran: https://www.mp3quran.net/ar/hthfi
+# Verified Hafs MP3 index: https://cdn.mp3quran.net/audio/ali-hudhaifi/r1/
+# NOT Ahmad Al Hudhaifi, and NOT Qalun/Shubah variants (r2/r3).
+p = root / "java/com/quran/premium/AppConfig.kt"
+s = p.read_text()
+old = '''        "أحمد النفيس"
+    )
+
+    val primaryAudio = listOf('''
+new = '''        "أحمد النفيس",
+        "علي بن عبدالرحمن الحذيفي · حفص عن عاصم"
+    )
+
+    val primaryAudio = listOf('''
+if s.count(old) != 1:
+    raise SystemExit("Ali Al Hudhaifi name insertion target missing")
+p.write_text(s.replace(old, new, 1))
+
+# New native reader 24: own direct MP3 stream, offline download takes precedence.
+p = root / "java/com/quran/premium/playback/QuranPlaybackService.kt"
+s = p.read_text()
+old = '''        val uri = savedUri?.toString() ?: if (readerIndex == 23) {'''
+new = '''        val uri = savedUri?.toString() ?: if (readerIndex == 24) {
+            "https://cdn.mp3quran.net/audio/ali-hudhaifi/r1/" +
+                surah.toString().padStart(3, '0') + ".mp3"
+        } else if (readerIndex == 23) {'''
+if s.count(old) != 1:
+    raise SystemExit("Ali Al Hudhaifi native playback target missing")
+p.write_text(s.replace(old, new, 1))
+
+p = root / "java/com/quran/premium/data/OfflineAudio.kt"
+s = p.read_text()
+old = '''        if (reader == 23 && filename(surah) in'''
+new = '''        if (reader == 24 && filename(surah) in
+            (context.assets.list("audio/r24")?.toSet() ?: emptySet())) {
+            return Uri.parse("asset:///audio/r24/" + filename(surah))
+        }
+        if (reader == 23 && filename(surah) in'''
+if s.count(old) != 1:
+    raise SystemExit("Ali Al Hudhaifi bundled audio target missing")
+s = s.replace(old, new, 1)
+old = '''            23 -> "https://cdn.mp3quran.net/audio/ahmad-nufais/r1/" + file'''
+new = '''            23 -> "https://cdn.mp3quran.net/audio/ahmad-nufais/r1/" + file
+            24 -> "https://cdn.mp3quran.net/audio/ali-hudhaifi/r1/" + file'''
+if s.count(old) != 1:
+    raise SystemExit("Ali Al Hudhaifi Wi-Fi audio downloads target missing")
+p.write_text(s.replace(old, new, 1))
+
+# No verified timing data for new reader 24 in previous timing service.
+p = root / "java/com/quran/premium/data/QuranRepository.kt"
+s = p.read_text()
+old = '''if (!com.quran.premium.data.OfflineAudio.isConnected(context) || reader == 12 || reader == 14 || reader == 17 || reader == 18 || reader == 19 || reader == 21 || reader == 22 || reader == 23) {'''
+new = '''if (!com.quran.premium.data.OfflineAudio.isConnected(context) || reader == 12 || reader == 14 || reader == 17 || reader == 18 || reader == 19 || reader == 21 || reader == 22 || reader == 23 || reader == 24) {'''
+if s.count(old) != 1:
+    raise SystemExit("Ali Al Hudhaifi timing API skip target missing")
+p.write_text(s.replace(old, new, 1))
+
+# Bundle complete Fatiha + Juz Amma (38 real MP3 files) and fail on missing
+# files rather than shipping a false "offline reciter". Prior assets untouched.
+hudhaifi_root = assets / "audio" / "r24"
+hudhaifi_root.mkdir(parents=True, exist_ok=True)
+hudhaifi_surahs = [1] + list(range(78, 115))
+def download_hudhaifi(surah):
+    track = f"{surah:03d}.mp3"
+    url = "https://cdn.mp3quran.net/audio/ali-hudhaifi/r1/" + track
+    for attempt in range(3):
+        try:
+            req = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "audio/mpeg,*/*"})
+            with urlopen(req, timeout=45) as response:
+                blob = response.read(24000000)
+            if not (4096 < len(blob) < 24000000):
+                raise ValueError("Invalid Ali Al Hudhaifi MP3 size")
+            if not (blob.startswith(b"ID3") or
+                    (blob[0] == 255 and (blob[1] & 224) == 224)):
+                raise ValueError("Invalid Ali Al Hudhaifi MP3 header")
+            (hudhaifi_root / track).write_bytes(blob)
+            return surah, len(blob)
+        except Exception as exc:
+            print("Ali Al Hudhaifi MP3 download failed", surah, attempt, str(exc)[:180])
+    return surah, 0
+with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+    hudhaifi_results = list(pool.map(download_hudhaifi, hudhaifi_surahs))
+missing_hudhaifi = [surah for surah,size in hudhaifi_results if size <= 0]
+if missing_hudhaifi:
+    raise SystemExit("Missing Ali Al Hudhaifi offline MP3s: " + repr(missing_hudhaifi))
+print("ALI_AL_HUDHAIFI_OFFLINE_AUDIO", len(hudhaifi_results), "surahs",
+      sum(n for _,n in hudhaifi_results), "bytes")
+
+# New standalone package ID to avoid GitHub ephemeral debug signature
+# conflicts while keeping previously installed Quran apps and their caches.
+p = Path("quran-premium-android/app/build.gradle.kts")
+s = p.read_text()
+for old,new in [
+    ('applicationId = "com.quran.premium.ahmadnufais"', 'applicationId = "com.quran.premium.alihudhaifi"'),
+    ('versionCode = 114', 'versionCode = 115'),
+    ('versionName = "1.4.8-ahmadnufais"', 'versionName = "1.4.9-alihudhaifi"'),
+]:
+    if s.count(old) != 1:
+        raise SystemExit("Ali Al Hudhaifi package identity target missing: " + old)
+    s = s.replace(old, new, 1)
+p.write_text(s)
+print("ALI_AL_HUDHAIFI_NATIVE_HAFS_OFFLINE_READY; previous readers intact")
