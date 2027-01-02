@@ -1,0 +1,57 @@
+name: Publish Quran Premium Abdelaziz Al Karaani APK
+
+on:
+  push:
+    branches:
+      - quran-premium-native
+    paths:
+      - .github/workflows/quran-publish-abdelaziz-karaani.yml
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    steps:
+      - name: Fetch successful Abdelaziz Al Karaani Android build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p download
+          for i in $(seq 1 36); do
+            if gh run download 53225095485 --repo "$GITHUB_REPOSITORY" --name quran-premium-v1.3-apk --dir download; then
+              break
+            fi
+            if [ "$i" = 36 ]; then
+              echo "The original Ali Karaani Android build is unavailable." >&2
+              exit 1
+            fi
+            sleep 15
+          done
+          test -f download/app-debug.apk
+          test "$(stat -c%s download/app-debug.apk)" -gt 300000000
+          mv download/app-debug.apk Quran_Premium_Abdelaziz_Al_Karaani_Warsh_Offline.apk
+          sha256sum Quran_Premium_Abdelaziz_Al_Karaani_Warsh_Offline.apk
+
+      - name: Publish stable public GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="quran-premium-1.4.10-karaani"
+          FILE="Quran_Premium_Abdelaziz_Al_Karaani_Warsh_Offline.apk"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$FILE" --repo "$GITHUB_REPOSITORY" \
+              --target quran-premium-native \
+              --title "Quran Premium 1.4.10 - Abdelaziz Al Karaani (Android)" \
+              --notes "Android APK includes the full offline Quran text plus 36 verified bundled recordings by Moroccan reciter Abdelaziz Al Karaani, Warsh an Nafi via Al-Asbahani. Fatiha and Surahs 80-114 are offline; source has 71 available recordings, NOT a full 114-surah audio catalog (Surahs 78/79 unavailable). Displayed text uses Hafs, and selection warns about variant differences. Previous Quran reciters and offline assets are preserved. Standalone install alongside older version; not tested on a Samsung device."
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets,url --jq '{url:.url,assets:[.assets[].name]}'
