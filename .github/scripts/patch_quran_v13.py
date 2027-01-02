@@ -1810,3 +1810,140 @@ for old,new in [
     s = s.replace(old, new, 1)
 p.write_text(s)
 print("ALI_AL_HUDHAIFI_NATIVE_HAFS_OFFLINE_READY; previous readers intact")
+
+
+# Abdelaziz Al Karaani Warsh (partial original corpus).
+# Moroccan reciter عبد العزيز الكرعاني, Warsh from Nafi' (Al-Asbahani).
+# TVQuran lists 71 authentic files for this reciter, not 114.
+# https://www.tvquran.com/ar/scholar/189/profile/عبد-العزيز-الكرعاني
+# Exact verified MP3 route: https://download.tvquran.com/download/recitations/189/114/001.mp3
+# Surah numbers were extracted from 71 individual download links in TVQuran
+# and confirmed HTTP 200 on 001, 080, 081, 112 and 114; 078/079 are 404.
+karaani_available = [1,7,11,12,13,14,15,17,18,19,20,21,22,23,24,25,
+    30,31,32,34,36,38,39,42,44,45,50,53,55,57,67,68,69,70,71,75,
+    80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,
+    100,101,102,103,104,105,106,107,108,109,110,111,112,113,114]
+if len(karaani_available) != 71:
+    raise SystemExit("Incorrect Karaani authentic catalog count")
+karaani_set = "setOf(" + ", ".join(map(str, karaani_available)) + ")"
+
+p = root / "java/com/quran/premium/AppConfig.kt"
+s = p.read_text()
+old = '''        "علي بن عبدالرحمن الحذيفي · حفص عن عاصم"
+    )
+
+    val primaryAudio = listOf('''
+new = '''        "علي بن عبدالرحمن الحذيفي · حفص عن عاصم",
+        "عبد العزيز الكرعاني · ورش عن نافع (71 سورة)"
+    )
+
+    val primaryAudio = listOf('''
+if s.count(old) != 1:
+    raise SystemExit("Karaani reciter list target missing")
+p.write_text(s.replace(old, new, 1))
+
+# New native reader 25: never send MP3 requests to unrelated reciters.
+p = root / "java/com/quran/premium/playback/QuranPlaybackService.kt"
+s = p.read_text()
+old = '''        val uri = savedUri?.toString() ?: if (readerIndex == 24) {'''
+new = '''        val uri = savedUri?.toString() ?: if (readerIndex == 25) {
+            "https://download.tvquran.com/download/recitations/189/114/" +
+                surah.toString().padStart(3, '0') + ".mp3"
+        } else if (readerIndex == 24) {'''
+if s.count(old) != 1:
+    raise SystemExit("Karaani playback branch insertion target missing")
+p.write_text(s.replace(old, new, 1))
+
+# Allow offline Fatiha and 80..114; remaining authentic 35 titles stream or
+# can be saved over Wi-Fi. 78 and 79 do not exist in verified catalog.
+p = root / "java/com/quran/premium/data/OfflineAudio.kt"
+s = p.read_text()
+old = '''        if (reader == 24 && filename(surah) in'''
+new = '''        if (reader == 25 && filename(surah) in
+            (context.assets.list("audio/r25")?.toSet() ?: emptySet())) {
+            return Uri.parse("asset:///audio/r25/" + filename(surah))
+        }
+        if (reader == 24 && filename(surah) in'''
+if s.count(old) != 1:
+    raise SystemExit("Karaani local audio asset path missing")
+s = s.replace(old, new, 1)
+old = '''            24 -> "https://cdn.mp3quran.net/audio/ali-hudhaifi/r1/" + file'''
+new = '''            24 -> "https://cdn.mp3quran.net/audio/ali-hudhaifi/r1/" + file
+            25 -> "https://download.tvquran.com/download/recitations/189/114/" + file'''
+if s.count(old) != 1:
+    raise SystemExit("Karaani offline downloader target missing")
+p.write_text(s.replace(old, new, 1))
+
+# Avoid bogus verse timestamps for Warsh vs displayed Hafs text.
+p = root / "java/com/quran/premium/data/QuranRepository.kt"
+s = p.read_text()
+old = '''if (!com.quran.premium.data.OfflineAudio.isConnected(context) || reader == 12 || reader == 14 || reader == 17 || reader == 18 || reader == 19 || reader == 21 || reader == 22 || reader == 23 || reader == 24) {'''
+new = '''if (!com.quran.premium.data.OfflineAudio.isConnected(context) || reader == 12 || reader == 14 || reader == 17 || reader == 18 || reader == 19 || reader == 21 || reader == 22 || reader == 23 || reader == 24 || reader == 25) {'''
+if s.count(old) != 1:
+    raise SystemExit("Karaani timing API skip target missing")
+p.write_text(s.replace(old, new, 1))
+
+# Explain accurate Warsh metadata and incomplete catalog to user on selection.
+p = root / "java/com/quran/premium/MainActivity.kt"
+s = p.read_text()
+old = '''                currentReader = which
+                prefs.edit().putInt("reader", which).apply()'''
+new = '''                if (which == 25) {
+                    AlertDialog.Builder(this)
+                        .setTitle("عبد العزيز الكرعاني · ورش عن نافع")
+                        .setMessage("هذا القارئ المغربي يقرأ برواية ورش عن نافع من طريق الأصبهاني، والنص المعروض هنا برواية حفص. يتوفر له 71 تسجيلًا موثقًا فقط، وليس 114 سورة. التسجيلات غير الموجودة لن تعمل، ومنها النبأ والنازعات (78 و79). الفاتحة والسور 80 إلى 114 مدمجة بدون إنترنت.")
+                        .setPositiveButton("فهمت", null)
+                        .show()
+                }
+                currentReader = which
+                prefs.edit().putInt("reader", which).apply()'''
+if s.count(old) != 1:
+    raise SystemExit("Karaani informative reader dialog target missing")
+p.write_text(s.replace(old, new, 1))
+
+# Offline starter includes 36 real recordings (Fatiha plus 80..114).
+# No fake recordings are inserted for unavailable Surahs 78/79.
+karaani_root = assets / "audio" / "r25"
+karaani_root.mkdir(parents=True, exist_ok=True)
+karaani_surahs = [1] + list(range(80, 115))
+assert all(x in karaani_available for x in karaani_surahs)
+def download_karaani(surah):
+    track = f"{surah:03d}.mp3"
+    url = "https://download.tvquran.com/download/recitations/189/114/" + track
+    for attempt in range(3):
+        try:
+            req = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "audio/mpeg,*/*"})
+            with urlopen(req, timeout=45) as response:
+                blob = response.read(18000000)
+            if not (4096 < len(blob) < 18000000):
+                raise ValueError("Invalid recitation byte count")
+            if not (blob.startswith(b"ID3") or
+                    (blob[0] == 255 and (blob[1] & 224) == 224)):
+                raise ValueError("Invalid MP3 signature")
+            (karaani_root / track).write_bytes(blob)
+            return surah, len(blob)
+        except Exception as exc:
+            print("Karaani MP3 fetch failed", surah, attempt, str(exc)[:180])
+    return surah, 0
+with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+    karaani_results = list(pool.map(download_karaani, karaani_surahs))
+karaani_missing = [surah for surah,size in karaani_results if size <= 0]
+if karaani_missing:
+    raise SystemExit("Incomplete verified Karaani recordings: " + repr(karaani_missing))
+print("KARAANI_WARSH_OFFLINE_AUDIO", len(karaani_results), "surahs",
+      sum(n for _, n in karaani_results), "bytes")
+
+# Preserve previous installation: every GitHub build has an ephemeral
+# signature, so a separate application ID prevents conflicts on Samsung.
+p = Path("quran-premium-android/app/build.gradle.kts")
+s = p.read_text()
+for old,new in [
+    ('applicationId = "com.quran.premium.alihudhaifi"', 'applicationId = "com.quran.premium.karaani"'),
+    ('versionCode = 115', 'versionCode = 116'),
+    ('versionName = "1.4.9-alihudhaifi"', 'versionName = "1.4.10-karaani"'),
+]:
+    if s.count(old) != 1:
+        raise SystemExit("Karaani Android package version target missing: " + old)
+    s = s.replace(old, new, 1)
+p.write_text(s)
+print("ABDELAZIZ_KARAANI_WARSH_ADDED; 36 verified offline files; previous readers intact")
